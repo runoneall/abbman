@@ -1,10 +1,13 @@
 import json
 import pathlib
 import shutil
+import threading
 import tkinter as tk
 from tkinter import ttk
 from tkinter import simpledialog
 from tkinter import messagebox
+from requests_toolbelt.sessions import BaseUrlSession
+from requests.auth import HTTPDigestAuth
 
 
 class App(tk.Tk):
@@ -167,7 +170,19 @@ class App(tk.Tk):
         self.refresh_robot_list()
 
     def connect(self):
-        pass
+        index: tuple[int] = tuple(self.robot_list.curselection())  # type: ignore
+        if not index:
+            return
+
+        robot = str(self.robot_list.get(index[0]))  # type: ignore
+
+        def do_in_new_thread():
+            with RWSApi(robot) as api:
+                info = api.check_system()
+                self.after(0, lambda: self.system_name.set(info["name"]))
+                self.after(0, lambda: self.system_version.set(info["version"]))
+
+        threading.Thread(target=do_in_new_thread, daemon=True).start()
 
     def upload(self):
         pass
@@ -228,6 +243,33 @@ class AskStringDialog(simpledialog.Dialog):
 
     def apply(self) -> None:
         self.result = self.entry.get() or None
+
+
+class RWSApi:
+    username = "Default User"
+    password = "robotics"
+
+    def __init__(self, controller_ip: str):
+        self.session = BaseUrlSession()
+        self.session.auth = HTTPDigestAuth(self.username, self.password)
+        self.session.base_url = f"http://{controller_ip}"
+        self.session.params.update({"json": "1"})
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.session.close()
+
+    def check_system(self) -> dict[str, str]:  # type: ignore
+        try:
+            resp = self.session.get("/rw/system").json()
+            for state in resp["_embedded"]["_state"]:
+                if state["_type"] == "sys-system-li":
+                    return {"name": state["name"], "version": state["rwversion"]}
+
+        except:
+            return {"name": "获取失败", "version": "获取失败"}
 
 
 if __name__ == "__main__":
