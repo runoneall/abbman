@@ -1,3 +1,4 @@
+import json
 import pathlib
 import shutil
 import tkinter as tk
@@ -118,7 +119,12 @@ class App(tk.Tk):
         ).pack(side="right", fill="y")
 
     def refresh_robot_list(self):
-        pass
+        with self.robots_file.open() as f:
+            robots: list[str] = json.load(f)
+
+        self.robot_list.delete(0, tk.END)
+        for robot in robots:
+            self.robot_list.insert(tk.END, robot)
 
     def add_controller(self):
         pass
