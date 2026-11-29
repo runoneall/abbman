@@ -3,6 +3,7 @@ import pathlib
 import shutil
 import tkinter as tk
 from tkinter import ttk
+from tkinter import simpledialog
 
 
 class App(tk.Tk):
@@ -127,7 +128,19 @@ class App(tk.Tk):
             self.robot_list.insert(tk.END, robot)
 
     def add_controller(self):
-        pass
+        result = self.ask_string("添加控制器", "控制器 IP 地址")
+
+        if result:
+            with self.robots_file.open() as f:
+                robots: list[str] = json.load(f)
+
+            robots.append(result)
+            robots = list(dict.fromkeys(robots))
+
+            with self.robots_file.open("w") as f:
+                json.dump(robots, f, ensure_ascii=False, indent=2)
+
+            self.refresh_robot_list()
 
     def del_controller(self):
         pass
@@ -149,6 +162,51 @@ class App(tk.Tk):
 
     def restore_backup(self):
         pass
+
+    def ask_string(self, title: str, prompt: str):
+        return AskStringDialog(self, title, prompt).result
+
+
+class AskStringDialog(simpledialog.Dialog):
+    def __init__(self, parent: tk.Tk, title: str, prompt: str):
+        self.prompt = prompt
+        super().__init__(parent, title)
+
+    def body(self, master: tk.Frame) -> tk.Entry:
+        tk.Label(
+            master,
+            text=self.prompt,
+            justify="left",
+        ).grid(row=0, padx=5, sticky="w")
+
+        self.entry = tk.Entry(master, name="entry")
+        self.entry.grid(row=1, padx=5, sticky="we")
+        return self.entry
+
+    def buttonbox(self) -> None:
+        box = tk.Frame(self)
+        box.pack()
+
+        tk.Button(
+            box,
+            text="确定",
+            width=10,
+            command=self.ok,
+            default="active",
+        ).pack(side="left", padx=5, pady=5)
+
+        tk.Button(
+            box,
+            text="取消",
+            width=10,
+            command=self.cancel,
+        ).pack(side="left", padx=5, pady=5)
+
+        self.bind("<Return>", self.ok)
+        self.bind("<Escape>", self.cancel)
+
+    def apply(self) -> None:
+        self.result = self.entry.get() or None
 
 
 if __name__ == "__main__":
