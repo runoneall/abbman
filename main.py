@@ -4,6 +4,7 @@ import shutil
 import tkinter as tk
 from tkinter import ttk
 from tkinter import simpledialog
+from tkinter import messagebox
 
 
 class App(tk.Tk):
@@ -143,7 +144,27 @@ class App(tk.Tk):
             self.refresh_robot_list()
 
     def del_controller(self):
-        pass
+        index: tuple[int] = tuple(self.robot_list.curselection())  # type: ignore
+        if not index:
+            return
+
+        robot = str(self.robot_list.get(index[0]))  # type: ignore
+        if not messagebox.askyesno("二次确认", f"确定删除控制器 {robot} 吗"):
+            return
+
+        with self.robots_file.open() as f:
+            robots: list[str] = json.load(f)
+
+        if robot not in robots:
+            return
+
+        robots.remove(robot)
+        robots = list(dict.fromkeys(robots))
+
+        with self.robots_file.open("w") as f:
+            json.dump(robots, f, ensure_ascii=False, indent=2)
+
+        self.refresh_robot_list()
 
     def connect(self):
         pass
