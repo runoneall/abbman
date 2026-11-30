@@ -6,8 +6,15 @@ import tkinter as tk
 from tkinter import ttk
 from tkinter import simpledialog
 from tkinter import messagebox
+from typing import TypedDict
 from requests_toolbelt.sessions import BaseUrlSession
 from requests.auth import HTTPDigestAuth
+
+
+class check_system_response(TypedDict):
+    success: bool
+    name: str
+    version: str
 
 
 class App(tk.Tk):
@@ -181,6 +188,10 @@ class App(tk.Tk):
                 info = api.check_system()
                 self.after(0, lambda: self.system_name.set(info["name"]))
                 self.after(0, lambda: self.system_version.set(info["version"]))
+                if not info["success"]:
+                    return
+
+                # todo
 
         threading.Thread(target=do_in_new_thread, daemon=True).start()
 
@@ -261,15 +272,29 @@ class RWSApi:
     def __exit__(self, *_):
         self.session.close()
 
-    def check_system(self) -> dict[str, str]:  # type: ignore
+    def check_system(self) -> check_system_response:
         try:
             resp = self.session.get("/rw/system").json()
             for state in resp["_embedded"]["_state"]:
                 if state["_type"] == "sys-system-li":
-                    return {"name": state["name"], "version": state["rwversion"]}
+                    return {
+                        "success": True,
+                        "name": state["name"],
+                        "version": state["rwversion"],
+                    }
+
+            return {
+                "success": False,
+                "name": "解析失败",
+                "version": "解析失败",
+            }
 
         except:
-            return {"name": "获取失败", "version": "获取失败"}
+            return {
+                "success": False,
+                "name": "获取失败",
+                "version": "获取失败",
+            }
 
 
 if __name__ == "__main__":
