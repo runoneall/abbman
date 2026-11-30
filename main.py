@@ -17,9 +17,15 @@ class check_system_response(TypedDict):
     version: str
 
 
+class list_remote_response(TypedDict):
+    dirs: list[str]
+    files: list[str]
+
+
 class App(tk.Tk):
     base_dir = pathlib.Path.home() / "abbman"
     robots_file = base_dir / "robots.json"
+    last_select_robot = ""
 
     def __init__(self):
         super().__init__()
@@ -73,6 +79,7 @@ class App(tk.Tk):
 
         self.file_list = tk.Listbox(rtop)
         self.file_list.pack(side="bottom", fill="both", expand=True)
+        self.file_list.bind("<Double-Button-1>", lambda _: self.cd_dir())
 
         tk.Button(
             rttop,
@@ -93,6 +100,7 @@ class App(tk.Tk):
                 "$home",
                 "$release",
                 "$system",
+                "$syspar",
                 "$temp",
                 "$options",
                 "$backup",
@@ -131,67 +139,54 @@ class App(tk.Tk):
         ).pack(side="right", fill="y")
 
     def refresh_robot_list(self):
-        with self.robots_file.open() as f:
-            robots: list[str] = json.load(f)
-
         self.robot_list.delete(0, tk.END)
-        for robot in robots:
+        for robot in self.get_robots_from_file():
             self.robot_list.insert(tk.END, robot)
 
     def add_controller(self):
         result = self.ask_string("添加控制器", "控制器 IP 地址")
-
         if result:
-            with self.robots_file.open() as f:
-                robots: list[str] = json.load(f)
-
+            robots = self.get_robots_from_file()
             robots.append(result)
             robots = list(dict.fromkeys(robots))
 
-            with self.robots_file.open("w") as f:
-                json.dump(robots, f, ensure_ascii=False, indent=2)
-
+            self.write_robots_to_file(robots)
             self.refresh_robot_list()
 
     def del_controller(self):
-        index: tuple[int] = tuple(self.robot_list.curselection())  # type: ignore
-        if not index:
+        robot = self.get_select_robot()
+        if not robot:
             return
 
-        robot = str(self.robot_list.get(index[0]))  # type: ignore
         if not messagebox.askyesno("二次确认", f"确定删除控制器 {robot} 吗"):
             return
 
-        with self.robots_file.open() as f:
-            robots: list[str] = json.load(f)
-
+        robots = self.get_robots_from_file()
         if robot not in robots:
             return
 
         robots.remove(robot)
         robots = list(dict.fromkeys(robots))
 
-        with self.robots_file.open("w") as f:
-            json.dump(robots, f, ensure_ascii=False, indent=2)
-
+        self.write_robots_to_file(robots)
         self.refresh_robot_list()
 
     def connect(self):
-        index: tuple[int] = tuple(self.robot_list.curselection())  # type: ignore
-        if not index:
+        robot = self.get_select_robot()
+        if not robot:
             return
-
-        robot = str(self.robot_list.get(index[0]))  # type: ignore
 
         def do_in_new_thread():
             with RWSApi(robot) as api:
                 info = api.check_system()
-                self.after(0, lambda: self.system_name.set(info["name"]))
-                self.after(0, lambda: self.system_version.set(info["version"]))
+                self.after(0, lambda i=info: self.system_name.set(i["name"]))
+                self.after(0, lambda i=info: self.system_version.set(i["version"]))
                 if not info["success"]:
                     return
 
-                # todo
+                self.after(0, lambda: self.remote_dir_base.set("$home"))
+                self.after(0, lambda: self.remote_dir.set("/"))
+                self.after(0, self.list_remote)
 
         threading.Thread(target=do_in_new_thread, daemon=True).start()
 
@@ -201,14 +196,81 @@ class App(tk.Tk):
     def download(self):
         pass
 
+    def cd_dir(self):
+        dir = self.get_select_file()
+        if not dir or not dir.endswith("/"):
+            return
+
+        dir = dir.removesuffix("/")
+        remote_dir = self.remote_dir.get().removeprefix("/")
+
+        if dir == "..":
+            remote_dir = "/" + "/".join(remote_dir.split("/")[:-1])
+
+        else:
+            remote_dir += f"/{dir}"
+
+        self.remote_dir.set(remote_dir)
+        self.list_remote()
+
     def list_remote(self):
-        pass
+        robot = self.get_select_robot()
+        if not robot:
+            if not self.last_select_robot:
+                return
+
+            robot = self.last_select_robot
+
+        remote_dir_base = self.remote_dir_base.get()
+        remote_dir = self.remote_dir.get().removeprefix("/")
+        remote_path = remote_dir_base + "/" + remote_dir
+
+        self.file_list.delete(0, tk.END)
+
+        def do_in_new_thread():
+            with RWSApi(robot) as api:
+                data = api.list_remote(remote_path)
+
+                if remote_dir != "":
+                    self.after(0, lambda: self.file_list.insert(tk.END, "../"))
+
+                for dir in data["dirs"]:
+                    self.after(0, lambda d=dir: self.file_list.insert(tk.END, d + "/"))
+
+                for file in data["files"]:
+                    self.after(0, lambda f=file: self.file_list.insert(tk.END, f))
+
+        threading.Thread(target=do_in_new_thread, daemon=True).start()
 
     def create_backup(self):
         pass
 
     def restore_backup(self):
         pass
+
+    def get_robots_from_file(self) -> list[str]:
+        with self.robots_file.open() as f:
+            return json.load(f)
+
+    def write_robots_to_file(self, robots: list[str]):
+        with self.robots_file.open("w") as f:
+            json.dump(robots, f, ensure_ascii=False, indent=2)
+
+    def get_select_robot(self) -> str | None:
+        index: tuple[int] = tuple(self.robot_list.curselection())  # type: ignore
+        if not index:
+            return
+
+        robot = str(self.robot_list.get(index[0]))  # type: ignore
+        self.last_select_robot = robot
+        return robot
+
+    def get_select_file(self) -> str | None:
+        index: tuple[int] = tuple(self.file_list.curselection())  # type: ignore
+        if not index:
+            return
+
+        return str(self.file_list.get(index[0]))  # type: ignore
 
     def ask_string(self, title: str, prompt: str):
         return AskStringDialog(self, title, prompt).result
@@ -295,6 +357,27 @@ class RWSApi:
                 "name": "获取失败",
                 "version": "获取失败",
             }
+
+    def list_remote(self, path: str) -> list_remote_response:
+        try:
+            dirs: list[str] = []
+            files: list[str] = []
+
+            resp = self.session.get(f"/fileservice/{path}").json()
+            for state in resp["_embedded"]["_state"]:
+                type = state["_type"]
+                name = state["_title"]
+
+                if type == "fs-dir":
+                    dirs.append(name)
+
+                elif type == "fs-file":
+                    files.append(name)
+
+            return {"dirs": dirs, "files": files}
+
+        except:
+            return {"dirs": [], "files": []}
 
 
 if __name__ == "__main__":
