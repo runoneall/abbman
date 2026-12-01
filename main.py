@@ -316,7 +316,35 @@ class App(tk.Tk):
         pass
 
     def rename(self):
-        pass
+        file = self.get_select_file()
+        if not file:
+            return
+
+        new_name = self.ask_string("重命名", file)
+        if not new_name:
+            return
+
+        remote_dir_base = self.remote_dir_base.get()
+        remote_dir = self.remote_dir.get().removeprefix("/").removesuffix("/")
+        remote_path = remote_dir_base + "/"
+
+        if remote_dir == "":
+            remote_path += file
+
+        else:
+            remote_path += remote_dir + "/" + file
+
+        remote_path = remote_path.removesuffix("/")
+        new_name = new_name.removesuffix("/")
+
+        def do_in_new_thread():
+            with RWSApi(self.last_select_robot) as api:
+                if not api.rename(remote_path, new_name):
+                    self.after(0, messagebox.showerror, "错误", "改名失败")
+
+                self.after(0, self.list_remote)
+
+        threading.Thread(target=do_in_new_thread, daemon=True).start()
 
     def cd_dir(self):
         dir = self.get_select_file()
@@ -559,6 +587,22 @@ class RWSApi:
 
         except:
             updater(0, 0)
+            return False
+
+    def rename(self, path: str, new_name: str) -> bool:
+        try:
+            resp = self.session.post(
+                f"/fileservice/{path}",
+                data={
+                    "fs-action": "rename",
+                    "fs-newname": new_name,
+                },
+            )
+
+            resp.raise_for_status()
+            return True
+
+        except:
             return False
 
 
