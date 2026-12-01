@@ -301,7 +301,33 @@ class App(tk.Tk):
         threading.Thread(target=do_in_new_thread, daemon=True).start()
 
     def delete(self):
-        pass
+        file = self.get_select_file()
+        if not file:
+            return
+
+        if not messagebox.askyesno("二次确认", f"确定删除 {file} 吗"):
+            return
+
+        remote_dir_base = self.remote_dir_base.get()
+        remote_dir = self.remote_dir.get().removeprefix("/").removesuffix("/")
+        remote_path = remote_dir_base + "/"
+
+        if remote_dir == "":
+            remote_path += file
+
+        else:
+            remote_path += remote_dir + "/" + file
+
+        remote_path = remote_path.removesuffix("/")
+
+        def do_in_new_thread():
+            with RWSApi(self.last_select_robot) as api:
+                if not api.delete(remote_path):
+                    self.after(0, messagebox.showerror, "错误", "删除失败")
+
+                self.after(0, self.list_remote)
+
+        threading.Thread(target=do_in_new_thread, daemon=True).start()
 
     def rename(self):
         file = self.get_select_file()
@@ -581,6 +607,15 @@ class RWSApi:
                 },
             )
 
+            resp.raise_for_status()
+            return True
+
+        except:
+            return False
+
+    def delete(self, path: str) -> bool:
+        try:
+            resp = self.session.delete(f"/fileservice/{path}")
             resp.raise_for_status()
             return True
 
