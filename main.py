@@ -147,18 +147,6 @@ class App(tk.Tk):
         tk.Label(rbottom, text="系统版本").pack(side="left", fill="y")
         tk.Label(rbottom, textvariable=self.system_version).pack(side="left", fill="y")
 
-        tk.Button(
-            rbottom,
-            text="恢复备份",
-            command=self.restore_backup,
-        ).pack(side="right", fill="y")
-
-        tk.Button(
-            rbottom,
-            text="创建备份",
-            command=self.create_backup,
-        ).pack(side="right", fill="y")
-
     def refresh_robot_list(self):
         self.robot_list.delete(0, tk.END)
         for robot in self.get_robots_from_file():
@@ -388,12 +376,6 @@ class App(tk.Tk):
                     self.after(0, self.file_list.insert, tk.END, file)
 
         threading.Thread(target=do_in_new_thread, daemon=True).start()
-
-    def create_backup(self):
-        pass
-
-    def restore_backup(self):
-        pass
 
     def get_robots_from_file(self) -> list[str]:
         with self.robots_file.open() as f:
