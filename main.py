@@ -188,13 +188,13 @@ class App(tk.Tk):
         def do_in_new_thread():
             with RWSApi(robot) as api:
                 info = api.check_system()
-                self.after(0, lambda i=info: self.system_name.set(i["name"]))
-                self.after(0, lambda i=info: self.system_version.set(i["version"]))
+                self.after(0, self.system_name.set, info["name"])
+                self.after(0, self.system_version.set, info["version"])
                 if not info["success"]:
                     return
 
-                self.after(0, lambda: self.remote_dir_base.set("$home"))
-                self.after(0, lambda: self.remote_dir.set("/"))
+                self.after(0, self.remote_dir_base.set, "$home")
+                self.after(0, self.remote_dir.set, "/")
                 self.after(0, self.list_remote)
 
         threading.Thread(target=do_in_new_thread, daemon=True).start()
@@ -248,22 +248,11 @@ class App(tk.Tk):
             with RWSApi(self.last_select_robot) as api:
                 for status in api.download_file(remote_path, file_path):
                     if not status["success"]:
-
-                        def do_in_main_thread():
-                            splash.update_message("下载失败")
-                            splash.close(3)
-
-                        self.after(0, do_in_main_thread)
+                        self.after(0, splash.update_message, "下载失败")
+                        self.after(0, splash.close, 3)
                         return
 
-                    self.after(
-                        0,
-                        lambda s=status: update_splash(
-                            s["downloaded"],
-                            s["total"],
-                        ),
-                    )
-
+                    self.after(0, update_splash, status["downloaded"], status["total"])
                 splash.close(0)
 
         threading.Thread(target=do_in_new_thread, daemon=True).start()
@@ -301,13 +290,13 @@ class App(tk.Tk):
                 data = api.list_remote(remote_path)
 
                 if remote_dir != "":
-                    self.after(0, lambda: self.file_list.insert(tk.END, "../"))
+                    self.after(0, self.file_list.insert, tk.END, "../")
 
                 for dir in data["dirs"]:
-                    self.after(0, lambda d=dir: self.file_list.insert(tk.END, d + "/"))
+                    self.after(0, self.file_list.insert, tk.END, dir + "/")
 
                 for file in data["files"]:
-                    self.after(0, lambda f=file: self.file_list.insert(tk.END, f))
+                    self.after(0, self.file_list.insert, tk.END, file)
 
         threading.Thread(target=do_in_new_thread, daemon=True).start()
 
