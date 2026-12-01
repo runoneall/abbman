@@ -8,7 +8,7 @@ from tkinter import ttk
 from tkinter import simpledialog
 from tkinter import messagebox
 from tkinter import filedialog
-from typing import Generator, TypedDict
+from typing import Callable, Generator, TypedDict
 from requests_toolbelt.sessions import BaseUrlSession
 from requests.auth import HTTPDigestAuth
 from splashscreen.splashscreen import SplashScreen
@@ -200,7 +200,49 @@ class App(tk.Tk):
         threading.Thread(target=do_in_new_thread, daemon=True).start()
 
     def upload(self):
-        pass
+        remote_dir_base = self.remote_dir_base.get()
+        remote_dir = self.remote_dir.get().removeprefix("/").removesuffix("/")
+        remote_path = remote_dir_base + "/" + remote_dir
+
+        file_path = filedialog.askopenfilename(
+            title="上传文件",
+            initialdir=os.path.expanduser("~"),
+        )
+
+        if not file_path:
+            return
+
+        splash = SplashScreen(
+            "正在上传文件...",
+            mainwindow=self,
+            block_main=True,
+            progressbar={"mode": "determinate", "maximum": 100},
+        )
+
+        def update_splash(uploaded: int, total: int):
+            if total > 0:
+                percent = uploaded / total * 100
+                self.after(0, splash.set_progress, percent)
+                self.after(0, splash.update_message, f"已上传 {uploaded}/{total} 字节")
+
+            else:
+                self.after(0, splash.update_message, f"已上传 {uploaded} 字节")
+
+        splash.show()
+        update_splash(0, 0)
+
+        def do_in_new_thread():
+            with RWSApi(self.last_select_robot) as api:
+                if not api.upload_file(file_path, remote_path, update_splash):
+                    self.after(0, splash.update_message, "上传失败")
+                    self.after(0, splash.close, 3)
+
+                else:
+                    self.after(0, splash.close, 0)
+
+                self.after(0, self.list_remote)
+
+        threading.Thread(target=do_in_new_thread, daemon=True).start()
 
     def download(self):
         file = self.get_select_file()
@@ -254,7 +296,7 @@ class App(tk.Tk):
                         return
 
                     self.after(0, update_splash, status["downloaded"], status["total"])
-                splash.close(0)
+                self.after(0, splash.close, 0)
 
         threading.Thread(target=do_in_new_thread, daemon=True).start()
 
@@ -472,6 +514,34 @@ class RWSApi:
                 "downloaded": 0,
                 "total": 0,
             }
+
+    def upload_file(
+        self,
+        file: str,
+        remote: str,
+        updater: Callable[[int, int], None],
+    ) -> bool:
+        total = os.path.getsize(file)
+        updater(0, total)
+
+        try:
+            with open(file, "rb") as f:
+                content = f.read()
+
+            resp = self.session.put(
+                f"/fileservice/{remote}/{pathlib.Path(file).name}",
+                data=content,
+                headers={"Content-Type": "application/octet-stream"},
+            )
+
+            resp.raise_for_status()
+
+            updater(total, total)
+            return True
+
+        except:
+            updater(0, 0)
+            return False
 
 
 if __name__ == "__main__":
