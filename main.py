@@ -243,6 +243,7 @@ class App(tk.Tk):
                 splash.update_message(f"已下载 {downloaded} 字节")
 
         splash.show()
+        update_splash(0, 0)
 
         def do_in_new_thread():
             with RWSApi(self.last_select_robot) as api:
@@ -454,7 +455,7 @@ class RWSApi:
                 total = int(resp.headers.get("Content-Length", 0))
 
                 with open(save_to, "wb") as f:
-                    for chunk in resp.iter_content(chunk_size=8192):
+                    for chunk in resp.iter_content(chunk_size=1024):
                         if chunk:
                             f.write(chunk)
 
