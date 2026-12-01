@@ -1,4 +1,5 @@
 import json
+import os
 import pathlib
 import shutil
 import threading
@@ -6,9 +7,11 @@ import tkinter as tk
 from tkinter import ttk
 from tkinter import simpledialog
 from tkinter import messagebox
-from typing import TypedDict
+from tkinter import filedialog
+from typing import Generator, TypedDict
 from requests_toolbelt.sessions import BaseUrlSession
 from requests.auth import HTTPDigestAuth
+from splashscreen.splashscreen import SplashScreen
 
 
 class check_system_response(TypedDict):
@@ -20,6 +23,12 @@ class check_system_response(TypedDict):
 class list_remote_response(TypedDict):
     dirs: list[str]
     files: list[str]
+
+
+class download_file_response(TypedDict):
+    success: bool
+    downloaded: int
+    total: int
 
 
 class App(tk.Tk):
@@ -194,7 +203,70 @@ class App(tk.Tk):
         pass
 
     def download(self):
-        pass
+        file = self.get_select_file()
+        if not file or file.endswith("/"):
+            return
+
+        remote_dir_base = self.remote_dir_base.get()
+        remote_dir = self.remote_dir.get().removeprefix("/").removesuffix("/")
+        remote_path = remote_dir_base + "/"
+
+        if remote_dir == "":
+            remote_path += file
+
+        else:
+            remote_path += remote_dir + "/" + file
+
+        file_path = filedialog.asksaveasfilename(
+            title="保存文件",
+            initialdir=os.path.expanduser("~"),
+            initialfile=file,
+        )
+
+        if not file_path:
+            return
+
+        splash = SplashScreen(
+            "正在下载文件...",
+            mainwindow=self,
+            block_main=True,
+            progressbar={"mode": "determinate", "maximum": 100},
+        )
+
+        def update_splash(downloaded: int, total: int):
+            if total > 0:
+                percent = downloaded / total * 100
+                splash.set_progress(percent)
+                splash.update_message(f"已下载 {downloaded}/{total} 字节")
+
+            else:
+                splash.update_message(f"已下载 {downloaded} 字节")
+
+        splash.show()
+
+        def do_in_new_thread():
+            with RWSApi(self.last_select_robot) as api:
+                for status in api.download_file(remote_path, file_path):
+                    if not status["success"]:
+
+                        def do_in_main_thread():
+                            splash.update_message("下载失败")
+                            splash.close(3)
+
+                        self.after(0, do_in_main_thread)
+                        return
+
+                    self.after(
+                        0,
+                        lambda s=status: update_splash(
+                            s["downloaded"],
+                            s["total"],
+                        ),
+                    )
+
+                splash.close(0)
+
+        threading.Thread(target=do_in_new_thread, daemon=True).start()
 
     def cd_dir(self):
         dir = self.get_select_file()
@@ -208,19 +280,16 @@ class App(tk.Tk):
             remote_dir = "/" + "/".join(remote_dir.split("/")[:-1])
 
         else:
-            remote_dir += f"/{dir}"
+            if remote_dir == "":
+                remote_dir = "/" + dir
+
+            else:
+                remote_dir = "/" + remote_dir + "/" + dir
 
         self.remote_dir.set(remote_dir)
         self.list_remote()
 
     def list_remote(self):
-        robot = self.get_select_robot()
-        if not robot:
-            if not self.last_select_robot:
-                return
-
-            robot = self.last_select_robot
-
         remote_dir_base = self.remote_dir_base.get()
         remote_dir = self.remote_dir.get().removeprefix("/")
         remote_path = remote_dir_base + "/" + remote_dir
@@ -228,7 +297,7 @@ class App(tk.Tk):
         self.file_list.delete(0, tk.END)
 
         def do_in_new_thread():
-            with RWSApi(robot) as api:
+            with RWSApi(self.last_select_robot) as api:
                 data = api.list_remote(remote_path)
 
                 if remote_dir != "":
@@ -336,8 +405,10 @@ class RWSApi:
 
     def check_system(self) -> check_system_response:
         try:
-            resp = self.session.get("/rw/system").json()
-            for state in resp["_embedded"]["_state"]:
+            resp = self.session.get("/rw/system")
+            resp.raise_for_status()
+
+            for state in resp.json()["_embedded"]["_state"]:
                 if state["_type"] == "sys-system-li":
                     return {
                         "success": True,
@@ -363,8 +434,10 @@ class RWSApi:
             dirs: list[str] = []
             files: list[str] = []
 
-            resp = self.session.get(f"/fileservice/{path}").json()
-            for state in resp["_embedded"]["_state"]:
+            resp = self.session.get(f"/fileservice/{path}")
+            resp.raise_for_status()
+
+            for state in resp.json()["_embedded"]["_state"]:
                 type = state["_type"]
                 name = state["_title"]
 
@@ -378,6 +451,37 @@ class RWSApi:
 
         except:
             return {"dirs": [], "files": []}
+
+    def download_file(
+        self,
+        file: str,
+        save_to: str,
+    ) -> Generator[download_file_response]:
+        try:
+            with self.session.get(f"/fileservice/{file}", stream=True) as resp:
+                resp.raise_for_status()
+
+                downloaded = 0
+                total = int(resp.headers.get("Content-Length", 0))
+
+                with open(save_to, "wb") as f:
+                    for chunk in resp.iter_content(chunk_size=8192):
+                        if chunk:
+                            f.write(chunk)
+
+                            downloaded += len(chunk)
+                            yield {
+                                "success": True,
+                                "downloaded": downloaded,
+                                "total": total,
+                            }
+
+        except:
+            yield {
+                "success": False,
+                "downloaded": 0,
+                "total": 0,
+            }
 
 
 if __name__ == "__main__":
