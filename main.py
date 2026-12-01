@@ -102,6 +102,18 @@ class App(tk.Tk):
             command=self.download,
         ).pack(side="left", fill="y")
 
+        tk.Button(
+            rttop,
+            text="删除",
+            command=self.delete,
+        ).pack(side="left", fill="y")
+
+        tk.Button(
+            rttop,
+            text="改名",
+            command=self.rename,
+        ).pack(side="left", fill="y")
+
         self.remote_dir_base = tk.StringVar()
         dir_base_select = ttk.Combobox(
             rttop,
@@ -299,6 +311,12 @@ class App(tk.Tk):
                 self.after(0, splash.close, 0)
 
         threading.Thread(target=do_in_new_thread, daemon=True).start()
+
+    def delete(self):
+        pass
+
+    def rename(self):
+        pass
 
     def cd_dir(self):
         dir = self.get_select_file()
