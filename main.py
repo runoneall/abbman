@@ -95,7 +95,7 @@ class App(tk.Tk):
         self.last_selected_robot = ""
         self._ensure_storage()
 
-        self.title("abbman - 适用于 RobotWare 6 的 ABB 机器人运维工具")
+        self.title("abbman - 适用于 RobotWare 6 的 ABB 机器人文件管理工具")
         self.geometry("600x400")
         self.minsize(600, 400)
 
