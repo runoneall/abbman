@@ -15,6 +15,7 @@ try {
         --enable-plugin=tk-inter `
         --standalone `
         --onefile `
+        --windows-console-mode=disable `
         --assume-yes-for-downloads `
         --output-dir=build `
         main.py
